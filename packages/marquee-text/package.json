@@ -1,6 +1,6 @@
 {
   "name": "com.oz-coden.marqueetext",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "displayName": "Marquee Text",
   "description": "A lightweight horizontal marquee component for TextMeshProUGUI with continuous, restart, and ping-pong scrolling.",
   "unity": "6000.0",

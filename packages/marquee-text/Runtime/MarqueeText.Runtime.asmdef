@@ -3,7 +3,7 @@
     "rootNamespace": "MarqueeText",
     "references": [
         "Unity.TextMeshPro",
-        "Unity.UGUI"
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -2,10 +2,7 @@
     "name": "OzCoden.MarqueeText.Editor",
     "rootNamespace": "MarqueeText.Editor",
     "references": [
-        "OzCoden.MarqueeText.Runtime",
-        "Unity.TextMeshPro",
-        "Unity.UGUI",
-        "Unity.TextMeshPro.Editor"
+        "OzCoden.MarqueeText.Runtime"
     ],
     "includePlatforms": [
         "Editor"
