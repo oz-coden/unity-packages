@@ -36,7 +36,8 @@ namespace SafeStringGenerator.Editor.Generation
             for (int i = 0; i < segments.Length; i++)
             {
                 string segment = segments[i];
-                if (segment.Length == 0 || segment == "." || segment == "..")
+                if (segment.Length == 0 || segment.EndsWith(".", StringComparison.Ordinal) ||
+                    segment.EndsWith(" ", StringComparison.Ordinal))
                 {
                     error = "The generated files path contains an invalid path segment.";
                     return false;
@@ -51,11 +52,6 @@ namespace SafeStringGenerator.Editor.Generation
 
             normalized = string.Join("/", segments);
             return true;
-        }
-
-        internal static string Combine(string directory, string fileName)
-        {
-            return directory.TrimEnd('/') + "/" + fileName;
         }
     }
 }

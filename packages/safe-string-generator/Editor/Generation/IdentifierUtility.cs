@@ -8,6 +8,7 @@ namespace SafeStringGenerator.Editor.Generation
     {
         private static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.Ordinal)
         {
+            "__arglist", "__makeref", "__reftype", "__refvalue",
             "abstract", "add", "alias", "and", "args", "as", "ascending", "async", "await",
             "base", "bool", "break", "by", "byte", "case", "catch", "char", "checked", "class",
             "const", "continue", "decimal", "default", "delegate", "descending", "do", "double",

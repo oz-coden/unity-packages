@@ -20,7 +20,7 @@ namespace MarqueeText
         private RectTransform _primaryRect;
         private RectTransform _ghostRect;
         private bool _sourceHidden;
-        private bool _sourceCullBeforeHide;
+        private TextRenderFlags _previousRenderMode;
 
         internal MarqueeRenderer(TextMeshProUGUI source, RectTransform viewport)
         {
@@ -34,8 +34,7 @@ namespace MarqueeText
         {
             viewportWidth = Mathf.Max(0f, _viewport.rect.width);
 
-            // preferredWidth computes the unwrapped width. Unlike the old implementation,
-            // this does not also force a mesh build or calculate preferredHeight.
+            // preferredWidth computes the unwrapped width without forcing a mesh build.
             contentWidth = Mathf.Max(0f, _source.preferredWidth);
         }
 
@@ -67,6 +66,12 @@ namespace MarqueeText
             }
 
             SetSourceHidden(true);
+        }
+
+        internal void RefreshAppearance()
+        {
+            if (_primary != null && _primary.gameObject.activeSelf) SynchronizeProperties(_primary);
+            if (_ghost != null && _ghost.gameObject.activeSelf) SynchronizeProperties(_ghost);
         }
 
         internal void Apply(MarqueeEngine engine, MarqueeDirection direction)
@@ -176,7 +181,7 @@ namespace MarqueeText
             if (target.color != _source.color) target.color = _source.color;
             if (target.enableVertexGradient != _source.enableVertexGradient)
                 target.enableVertexGradient = _source.enableVertexGradient;
-            target.colorGradient = _source.colorGradient;
+            if (!target.colorGradient.Equals(_source.colorGradient)) target.colorGradient = _source.colorGradient;
             if (target.colorGradientPreset != _source.colorGradientPreset)
                 target.colorGradientPreset = _source.colorGradientPreset;
             if (target.characterSpacing != _source.characterSpacing)
@@ -197,6 +202,12 @@ namespace MarqueeText
             if (target.textStyle != _source.textStyle) target.textStyle = _source.textStyle;
             if (target.tintAllSprites != _source.tintAllSprites)
                 target.tintAllSprites = _source.tintAllSprites;
+            if (target.maxVisibleCharacters != _source.maxVisibleCharacters)
+                target.maxVisibleCharacters = _source.maxVisibleCharacters;
+            if (target.maxVisibleWords != _source.maxVisibleWords)
+                target.maxVisibleWords = _source.maxVisibleWords;
+            if (target.maxVisibleLines != _source.maxVisibleLines)
+                target.maxVisibleLines = _source.maxVisibleLines;
             if (target.margin != _source.margin) target.margin = _source.margin;
 
             if (target.textWrappingMode != TextWrappingModes.NoWrap)
@@ -216,19 +227,20 @@ namespace MarqueeText
 
         private void SetSourceHidden(bool hidden)
         {
-            if (_sourceHidden == hidden || _source.canvasRenderer == null)
-            {
-                return;
-            }
+            if (_sourceHidden == hidden || _source == null) return;
 
+            // RectMask2D recomputes CanvasRenderer.cull independently. Suppress TMP
+            // geometry instead, including the submeshes for sprite and fallback fonts.
             if (hidden)
             {
-                _sourceCullBeforeHide = _source.canvasRenderer.cull;
-                _source.canvasRenderer.cull = true;
+                _previousRenderMode = _source.renderMode;
+                _source.renderMode = TextRenderFlags.DontRender;
+                if (_source.canvasRenderer != null) _source.ClearMesh();
             }
             else
             {
-                _source.canvasRenderer.cull = _sourceCullBeforeHide;
+                _source.renderMode = _previousRenderMode;
+                _source.SetVerticesDirty();
             }
 
             _sourceHidden = hidden;

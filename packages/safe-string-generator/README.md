@@ -1,430 +1,59 @@
-# Safe String Generator for Unity
+# Safe String Generator
 
-Japanese section is [available](#目次) below this section.
+Unity のタグ、レイヤー、ソートレイヤー、シーンを C# の定数として参照できます。Inspector で値を選ぶための属性も利用できます。
 
-## Table of Contents
+**Unity 2021.3+** · `com.oz-coden.safestringgenerator` · [Changelog](CHANGELOG.md) · [MIT](LICENSE.md)
 
-1. [Summary](#summary)
-2. [Background of Development](#background-of-development)
-3. [Features](#features)
-4. [Usage](#usage)
-5. [Requirements, Dependencies](#requirements-dependencies)
-6. [Installation](#installation)
-7. [Setting](#setting)
-8. [LICENSE](#license)
+## 導入 / Install
 
-## Summary
-
-Safe String Generator helps reduce errors caused by directly specifying Unity Tags, Layers, Sorting Layers, and Scenes as strings or numeric values.
-
-It automatically generates safe C# constants and provides PropertyDrawers that allow values to be selected from the Inspector.
-
-Generated constants are placed in the `SafeStringGenerator.Generated` namespace.
-
-## Background of Development
-
-Unity commonly requires Tags, Layers, Sorting Layers, and Scenes to be specified using strings or numeric values.
-
-When these values are written directly in scripts, mistakes such as typos, renamed settings, or invalid references may not be detected by the compiler.
-
-Safe String Generator was created to reduce these problems by automatically generating C# constants from Unity project settings and by providing safe Inspector selectors.
-
-## Features
-
-- Automatic Constant Generation  
-Generates constants for:
-  - Tags
-  - Layers
-  - Sorting Layers
-  - Enabled Scenes
-
-- Hierarchical Scene Generation  
-Analyzes the Scene paths in `EditorBuildSettings.scenes` and generates a nested API based on the folder structure.
-
-For example:
+Unity Package Manager の **Add / Install package from git URL** に貼り付けます。
 
 ```text
-Assets/Scenes/World1/Battle.unity
+https://github.com/oz-coden/unity-packages.git?path=/packages/safe-string-generator#safe-string-generator/v2.0.1
 ```
 
-is generated as:
+初回の生成後、`Assets/Scripts/SafeStringGenerator` に4つの `.g.cs` と `.asmref` ができます。独自の asmdef から使う場合は `SafeStringGenerator.Runtime` を参照してください。
+
+## 定数を使う / Generated constants
+
+`Player` タグ、`Default` レイヤーとソートレイヤー、ビルド対象の `Assets/Scenes/World1/Battle.unity` があるプロジェクトの例です。
 
 ```csharp
-Scenes.Scenes.World1.Battle.Path
-```
-
-The first `Scenes` is the generated API root, and the second `Scenes` represents the `Assets/Scenes` folder.
-
-* Safe Sorting Layer API
-  Sorting Layer names and IDs are generated separately:
-
-```csharp
-SortingLayers.Names.Default
-SortingLayers.Ids.Default
-```
-
-* Automatic Regeneration
-  Automatically regenerates generated constants when relevant Unity settings, Scene lists, project state, or script reload events change.
-
-* Safe Generated File Handling
-  Only files owned by Safe String Generator are updated.
-  Identical files are not rewritten, and existing `.meta` GUIDs are preserved.
-
-* Property Drawers
-  The following attributes are provided:
-
-  * `[TagSelector]`
-  * `[LayerSelector]`
-  * `[SortingLayerSelector]`
-  * `[SceneSelector]`
-
-These allow values to be safely selected from drop-down menus in the Inspector.
-
-## Usage
-
-### Using Generated Constants
-
-Generated constants are available in the `SafeStringGenerator.Generated` namespace.
-
-```C#
 using SafeStringGenerator.Generated;
-using UnityEngine.SceneManagement;
 
-gameObject.CompareTag(Tags.Player);
-gameObject.layer = Layers.Default;
-
-renderer.sortingLayerName = SortingLayers.Names.Default;
-renderer.sortingLayerID = SortingLayers.Ids.Default;
-
-SceneManager.LoadScene(Scenes.Scenes.World1.Battle.Path);
-```
-
-Scene constants use extensionless Build Settings paths and can be passed directly to `SceneManager.LoadScene`.
-
-### Using Inspector Selectors
-
-Selector attributes are available in the `SafeStringGenerator` namespace.
-
-```C#
-using SafeStringGenerator;
-using UnityEngine;
-
-public class Example : MonoBehaviour
+public static class GameReferences
 {
-    [TagSelector] public string targetTag;
-    [LayerSelector] public int targetLayer;
-    [SortingLayerSelector] public string sortingLayerName;
-    [SortingLayerSelector] public int sortingLayerId;
-    [SceneSelector] public string nextScene;
+    public const string PlayerTag = Tags.Player;
+    public const int DefaultLayer = Layers.Default;
+    public const string SortingName = SortingLayers.Names.Default;
+    public const int SortingId = SortingLayers.Ids.Default;
+    public const string BattlePath = Scenes.Scenes_2.World1.Battle.Path;
 }
 ```
 
-Missing or mixed values are not changed automatically.
-Values are modified only when the user explicitly selects a new value from the Inspector.
+- `BattlePath` の値は `"Assets/Scenes/World1/Battle"` です。`SceneManager.LoadScene(GameReferences.BattlePath)` のように使えます。無効なシーンや見つからないシーンは生成対象外です。
+- フォルダ名の `Scenes` が外側のクラス名と重なるため、内側は `Scenes_2` になります。記号や日本語を含む名前も変換されるので、生成ファイルか入力補完で確認してください。
+- `Layers.Default` はレイヤー番号です。ビットマスクが必要な API では `1 << Layers.Default` を使います。
 
-### Manual Generation
+## Inspector で選ぶ / Inspector selectors
 
-You can manually regenerate all generated constants from:
+`using SafeStringGenerator;` を追加し、シリアライズされるフィールドに属性を付けます。
 
-```text
-Tools > Safe String Generator > Generate All
-```
+| 属性 / Attribute | 型 / Type | 保存する値 / Stored value |
+| --- | --- | --- |
+| `[TagSelector]` | `string` | タグ名 / Tag name |
+| `[LayerSelector]` | `int` | レイヤー番号 / Layer index |
+| `[SortingLayerSelector]` | `string` / `int` | ソートレイヤー名または ID / Name or ID |
+| `[SceneSelector]` | `string` | 拡張子を除いたパス / Scene path without extension |
 
-### Custom asmdef Projects
+## 生成先と更新 / Output and updates
 
-If your project uses custom asmdefs, reference:
+- 設定やシーン一覧の変更を検出して再生成します。手動で更新するには **Tools → Safe String Generator → Generate All** を選びます。
+- **Edit → Project Settings → Safe String Generator** から出力先を変更できます。`.asmref` が配下のコードの所属先を決めるため、`Assets` 以下に専用フォルダを用意してください。生成ファイルは直接編集しないでください。
+- 生成コードを参照するプロジェクトを共有する場合は、初回コンパイル時に定数を解決できるよう、生成ファイルと対応する `.meta` も一緒に管理してください。
 
-```text
-SafeStringGenerator.Runtime
-```
+## Quick start
 
-Generated constants are compiled into the same runtime assembly through the generated `.asmref`, so no additional reference to a generated assembly is required.
+Install the Git URL above with Unity Package Manager. Reference `SafeStringGenerator.Runtime` from custom assembly definitions. For the example, enable `Assets/Scenes/World1/Battle.unity` in the build scene list. The folder becomes `Scenes_2` because the enclosing class already uses `Scenes`. The generated path retains the original folder name.
 
-## Requirements, Dependencies
-
-Already Checked:
-
-* Unity 2021.3 LTS
-* Unity 2022.3 LTS
-* Unity 6
-
-No external package dependencies are required.
-
-Only enabled Scenes in the current `EditorBuildSettings.scenes` list are generated.
-
-In Unity 6, this corresponds to the active Build Profile / platform Scene list.
-
-## Installation
-
-### Unity Package Manager
-
-1. Open the Unity menu and select **Window > Package Manager**.
-2. Click the **+** button in the upper-left corner and select **Add package from git URL...**.
-3. Enter the following URL and click **Add**.
-
-```text
-https://github.com/oz-coden/unity-packages.git?path=/packages/safe-string-generator
-```
-
-Removing the old UPM entry `com.github.oz-coden.safestringgenerator` before installation avoids duplicate assemblies. The new package ID is `com.oz-coden.safestringgenerator`.
-
-## Setting
-
-Open:
-
-```text
-Edit > Project Settings > Safe String Generator
-```
-
-to change the generated files path.
-
-The default path is:
-
-```text
-Assets/Scripts/SafeStringGenerator
-```
-
-Only subfolders of `Assets/` can be used.
-
-The following paths are rejected:
-
-* Absolute paths
-* Paths containing `..`
-* Paths outside `Assets/`
-* `Packages/`
-* `PackageCache/`
-* Invalid paths
-
-Settings are stored per project in:
-
-```text
-ProjectSettings/SafeStringGeneratorSettings.asset
-```
-
-and can be version controlled.
-
-Generated files contain an ownership marker and should not be edited manually.
-If a destination file already exists and is not owned by Safe String Generator, generation stops without overwriting the file.
-
-## LICENSE
-
-This project is released under the MIT License.
-
----
-
-# Safe String Generator for Unity
-
-## 目次
-
-1. [概要](#概要)
-2. [開発背景](#開発背景)
-3. [機能](#機能)
-4. [使い方](#使い方)
-5. [前提・依存](#前提依存)
-6. [導入方法](#導入方法)
-7. [設定](#設定)
-8. [ライセンス](#ライセンス)
-
-## 概要
-
-Safe String Generatorは、UnityのTag、Layer、Sorting Layer、Sceneを文字列や数値で直接指定することによるミスを減らすためのEditor Toolです。
-
-Unity Projectの設定から安全なC#定数を自動生成し、Inspectorから値を選択できるPropertyDrawerも提供します。
-
-生成された定数は`SafeStringGenerator.Generated` namespace内に配置されます。
-
-## 開発背景
-
-Unityでは、Tag、Layer、Sorting Layer、Sceneなどを文字列や数値で指定する場面が多くあります。
-
-これらをスクリプト内へ直接記述すると、タイプミスや設定名の変更、無効な参照などがあってもコンパイラでは検出できない場合があります。
-
-Safe String Generatorは、Unity Projectの設定からC#定数を自動生成し、Inspectorから安全に値を選択できるようにすることで、これらの問題を減らすために作成しました。
-
-## 機能
-
-* 定数クラスの自動生成
-  以下の定数を自動生成します。
-
-  * Tag
-  * Layer
-  * Sorting Layer
-  * 有効なScene
-
-* 階層的なScene生成
-  `EditorBuildSettings.scenes`のScene pathを解析し、folder構造を反映した階層APIを生成します。
-
-例えば、
-
-```text
-Assets/Scenes/World1/Battle.unity
-```
-
-は、
-
-```csharp
-Scenes.Scenes.World1.Battle.Path
-```
-
-として生成されます。
-
-最初の`Scenes`は生成APIのrootで、次の`Scenes`は`Assets/Scenes` folderを表します。
-
-* Sorting Layerの安全なAPI
-  Sorting LayerのNameとIDは分けて生成されます。
-
-```csharp
-SortingLayers.Names.Default
-SortingLayers.Ids.Default
-```
-
-* 自動再生成
-  Unity設定、Scene list、Project状態、Script Reloadなどの変更に応じて、自動的に生成内容を更新します。
-
-* 安全な生成ファイル管理
-  Safe String Generatorが所有する生成ファイルのみを更新します。
-  内容が同一の場合は書き込まず、既存の`.meta` GUIDも維持します。
-
-* PropertyDrawerの提供
-  以下のAttributeを利用できます。
-
-  * `[TagSelector]`
-  * `[LayerSelector]`
-  * `[SortingLayerSelector]`
-  * `[SceneSelector]`
-
-Inspectorのプルダウンから安全に値を選択できます。
-
-## 使い方
-
-### 生成された定数を使用する
-
-生成された定数は`SafeStringGenerator.Generated` namespace内にあります。
-
-```C#
-using SafeStringGenerator.Generated;
-using UnityEngine.SceneManagement;
-
-gameObject.CompareTag(Tags.Player);
-gameObject.layer = Layers.Default;
-
-renderer.sortingLayerName = SortingLayers.Names.Default;
-renderer.sortingLayerID = SortingLayers.Ids.Default;
-
-SceneManager.LoadScene(Scenes.Scenes.World1.Battle.Path);
-```
-
-Sceneの定数値は`.unity`拡張子を除いたBuild Settings pathになっており、`SceneManager.LoadScene`へ直接渡すことができます。
-
-### Inspectorから値を選択する
-
-Selector Attributeは`SafeStringGenerator` namespace内にあります。
-
-```C#
-using SafeStringGenerator;
-using UnityEngine;
-
-public class Example : MonoBehaviour
-{
-    [TagSelector] public string targetTag;
-    [LayerSelector] public int targetLayer;
-    [SortingLayerSelector] public string sortingLayerName;
-    [SortingLayerSelector] public int sortingLayerId;
-    [SceneSelector] public string nextScene;
-}
-```
-
-削除済みの値やMixed Valueは自動的に変更されません。
-ユーザーがInspectorから明示的に新しい値を選択した場合のみ変更されます。
-
-### 手動生成
-
-すべての定数を手動で再生成する場合は、
-
-```text
-Tools > Safe String Generator > Generate All
-```
-
-を使用してください。
-
-### custom asmdefを使用する場合
-
-custom asmdefを使用しているProjectでは、
-
-```text
-SafeStringGenerator.Runtime
-```
-
-を参照してください。
-
-生成された定数は`.asmref`によって同じRuntime assemblyへコンパイルされるため、生成用assemblyを追加で参照する必要はありません。
-
-## 前提・依存
-
-確認済み：
-
-* Unity 2021.3 LTS
-* Unity 2022.3 LTS
-* Unity 6
-
-外部packageへの依存はありません。
-
-生成対象となるSceneは、現在の`EditorBuildSettings.scenes`に含まれている有効なSceneのみです。
-
-Unity 6では、active Build Profile / platformのScene listが対象になります。
-
-## 導入方法
-
-### Unity Package Manager
-
-1. Unityメニューを開き、**Window > Package Manager**を選択します。
-2. 左上の **+** ボタンをクリックし、**Add package from git URL...**を選択します。
-3. 以下のURLを入力し、**Add**をクリックします。
-
-```text
-https://github.com/oz-coden/unity-packages.git?path=/packages/safe-string-generator
-```
-
-旧 ID `com.github.oz-coden.safestringgenerator` がある場合は、アセンブリの重複を避けるため先に削除してください。新 ID は `com.oz-coden.safestringgenerator` です。
-
-## 設定
-
-以下を開くことで、生成ファイルの保存先を変更できます。
-
-```text
-Edit > Project Settings > Safe String Generator
-```
-
-既定値は以下です。
-
-```text
-Assets/Scripts/SafeStringGenerator
-```
-
-指定できるのは`Assets/`配下のfolderのみです。
-
-以下のpathは使用できません。
-
-* 絶対path
-* `..`を含むpath
-* `Assets/`外
-* `Packages/`
-* `PackageCache/`
-* 不正なpath
-
-設定はProject単位で、
-
-```text
-ProjectSettings/SafeStringGeneratorSettings.asset
-```
-
-に保存され、Version Controlで共有できます。
-
-生成ファイルには所有markerが付与されます。
-生成ファイルを手動で編集しないでください。
-
-同じ出力先にSafe String Generatorが所有していない既存ファイルがある場合、そのファイルは上書きせず生成を停止します。
-
-## ライセンス
-
-This project is released under the MIT License.
+Use the attributes in the table with `using SafeStringGenerator;`. Changes trigger regeneration automatically. To force a refresh, choose **Tools → Safe String Generator → Generate All**. Keep the output directory dedicated to generated code because its assembly reference covers child folders. Change it in **Edit → Project Settings → Safe String Generator**. Commit the generated files and their metadata if other code needs them on the first compile.

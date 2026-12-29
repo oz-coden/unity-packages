@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 
@@ -22,7 +23,7 @@ namespace OzCoden.DependencyGraph
             }
         }
 
-        internal DependencyModel(IList<Type> types) : this(types.Count)
+        internal DependencyModel(IList<Type> types, Action<int, Exception> onLoadError = null) : this(types.Count)
         {
             var ids = new Dictionary<Type, int>();
             for (int i = 0; i < types.Count; i++) ids.Add(types[i], i);
@@ -30,9 +31,34 @@ namespace OzCoden.DependencyGraph
                 BindingFlags.Public | BindingFlags.NonPublic;
             for (int i = 0; i < types.Count; i++)
             {
-                foreach (var field in types[i].GetFields(flags))
-                    Add(i, field.FieldType, field.Name, ids);
+                try
+                {
+                    foreach (var field in types[i].GetFields(flags))
+                        Add(i, field.FieldType, field.Name, ids);
+                }
+                catch (Exception error) when (onLoadError != null && IsTypeLoadError(error))
+                {
+                    // A field type can fail to load after earlier fields were recorded.
+                    foreach (int target in Links[i].Keys) Incoming[target].Remove(i);
+                    Links[i].Clear();
+                    onLoadError(i, error);
+                }
             }
+        }
+
+        internal static bool IsTypeLoadError(Exception error) =>
+            error is TypeLoadException || error is ReflectionTypeLoadException ||
+            error is FileNotFoundException || error is FileLoadException || error is BadImageFormatException;
+
+        // Self references are indicated on nodes and never create GraphView edges.
+        internal int CountEdges(int[] visible)
+        {
+            var included = new HashSet<int>(visible);
+            int count = 0;
+            foreach (int source in visible)
+                foreach (int target in Links[source].Keys)
+                    if (source != target && included.Contains(target)) count++;
+            return count;
         }
 
         private void Add(int source, Type type, string field, Dictionary<Type, int> ids)

@@ -1,3 +1,5 @@
+using System;
+
 namespace MarqueeText
 {
     /// <summary>
@@ -5,19 +7,11 @@ namespace MarqueeText
     /// </summary>
     internal sealed class MarqueeEngine
     {
-        private enum Phase
-        {
-            StartDelay,
-            Scrolling,
-            EndPause
-        }
-
         private const float OverflowEpsilon = 0.01f;
-        private const int MaxTransitionsPerTick = 64;
-
-        private Phase _phase = Phase.StartDelay;
-        private float _phaseTime;
-        private int _pingPongDirection = 1;
+        private double _startElapsed;
+        private double _offset;
+        private double _pauseElapsed;
+        private bool _returning;
 
         internal MarqueeScrollMode Mode { get; private set; } = MarqueeScrollMode.Continuous;
         internal float Speed { get; private set; } = 60f;
@@ -26,7 +20,7 @@ namespace MarqueeText
         internal float EndPause { get; private set; } = 1f;
         internal float ViewportWidth { get; private set; }
         internal float ContentWidth { get; private set; }
-        internal float Offset { get; private set; }
+        internal float Offset => (float)_offset;
 
         internal bool IsOverflowing => ContentWidth > ViewportWidth + OverflowEpsilon;
         internal float Period => ContentWidth + Gap;
@@ -38,6 +32,7 @@ namespace MarqueeText
             float startDelay,
             float endPause)
         {
+            if (Mode != mode) Restart();
             Mode = mode;
             Speed = Max(0.01f, speed);
             Gap = Max(0f, gap);
@@ -53,128 +48,62 @@ namespace MarqueeText
 
         internal void Restart()
         {
-            Offset = 0f;
-            _phaseTime = 0f;
-            _pingPongDirection = 1;
-            _phase = Phase.StartDelay;
+            _startElapsed = 0;
+            _offset = 0;
+            _pauseElapsed = 0;
+            _returning = false;
         }
 
-        /// <summary>
-        /// Advances the state machine. Returns true only when the rendered position changed.
-        /// </summary>
+        /// <summary>Returns true only if the rendered position changed.</summary>
         internal bool Tick(float deltaTime)
         {
-            if (deltaTime <= 0f || !IsOverflowing)
+            if (!(deltaTime > 0f) || float.IsInfinity(deltaTime) || !IsOverflowing)
             {
                 return false;
             }
 
-            float remaining = deltaTime;
-            bool positionChanged = false;
-            int transitions = 0;
+            double remaining = deltaTime;
+            double delay = Math.Max(0, StartDelay - _startElapsed);
+            _startElapsed += Math.Min(delay, remaining);
+            if (remaining <= delay) return false;
+            remaining -= delay;
 
-            while (remaining > 0f && transitions++ < MaxTransitionsPerTick)
+            float previous = Offset;
+            if (Mode == MarqueeScrollMode.Continuous)
             {
-                switch (_phase)
-                {
-                    case Phase.StartDelay:
-                        ConsumeDelay(ref remaining, StartDelay, Phase.Scrolling);
-                        break;
-
-                    case Phase.Scrolling:
-                        if (Mode == MarqueeScrollMode.Continuous)
-                        {
-                            float period = Max(0.01f, Period);
-                            Offset = (Offset + Speed * remaining) % period;
-                            remaining = 0f;
-                            positionChanged = true;
-                        }
-                        else if (Mode == MarqueeScrollMode.Restart)
-                        {
-                            positionChanged |= AdvanceToBoundary(
-                                ref remaining,
-                                ContentWidth,
-                                1);
-                        }
-                        else
-                        {
-                            float limit = Max(0f, ContentWidth - ViewportWidth);
-                            float target = _pingPongDirection > 0 ? limit : 0f;
-                            positionChanged |= AdvanceToBoundary(
-                                ref remaining,
-                                target,
-                                _pingPongDirection);
-                        }
-                        break;
-
-                    case Phase.EndPause:
-                        if (!ConsumeDelay(ref remaining, EndPause, Phase.Scrolling))
-                        {
-                            break;
-                        }
-
-                        if (Mode == MarqueeScrollMode.Restart)
-                        {
-                            if (Offset != 0f)
-                            {
-                                Offset = 0f;
-                                positionChanged = true;
-                            }
-                        }
-                        else if (Mode == MarqueeScrollMode.PingPong)
-                        {
-                            _pingPongDirection = -_pingPongDirection;
-                        }
-                        break;
-                }
+                _offset = (_offset + Speed * remaining) % Period;
+            }
+            else
+            {
+                AdvanceLeg(remaining);
             }
 
-            return positionChanged;
+            return Offset != previous;
         }
 
-        private bool AdvanceToBoundary(ref float remaining, float target, int direction)
+        private void AdvanceLeg(double remaining)
         {
-            float distance = direction > 0 ? target - Offset : Offset - target;
-            if (distance <= 0f)
+            bool pingPong = Mode == MarqueeScrollMode.PingPong;
+            double limit = pingPong ? ContentWidth - ViewportWidth : ContentWidth;
+            double travel = limit / Speed;
+            double leg = travel + EndPause;
+            // Reconstruct time from the current distance so changing Speed preserves
+            // both position and time already spent waiting at an edge.
+            double progress = (_returning ? limit - _offset : _offset) / Speed + _pauseElapsed;
+            double cycle = pingPong ? leg * 2 : leg;
+            double time = (progress + (remaining % cycle)) % cycle;
+            if (pingPong && time >= leg)
             {
-                Offset = target;
-                _phase = Phase.EndPause;
-                _phaseTime = 0f;
-                return false;
+                _returning = !_returning;
+                time -= leg;
             }
 
-            float timeToBoundary = distance / Speed;
-            if (remaining < timeToBoundary)
-            {
-                Offset += direction * Speed * remaining;
-                remaining = 0f;
-                return true;
-            }
-
-            Offset = target;
-            remaining -= timeToBoundary;
-            _phase = Phase.EndPause;
-            _phaseTime = 0f;
-            return true;
+            _pauseElapsed = Math.Max(0, time - travel);
+            double distance = time >= travel ? limit : time * Speed;
+            _offset = _returning ? limit - distance : distance;
         }
 
-        /// <summary>Returns true when the delay completed during this call.</summary>
-        private bool ConsumeDelay(ref float remaining, float duration, Phase nextPhase)
-        {
-            float timeLeft = duration - _phaseTime;
-            if (timeLeft > remaining)
-            {
-                _phaseTime += remaining;
-                remaining = 0f;
-                return false;
-            }
-
-            remaining -= Max(0f, timeLeft);
-            _phaseTime = 0f;
-            _phase = nextPhase;
-            return true;
-        }
-
-        private static float Max(float a, float b) => a > b ? a : b;
+        private static float Max(float a, float b) =>
+            float.IsNaN(b) || float.IsInfinity(b) || b < a ? a : b;
     }
 }

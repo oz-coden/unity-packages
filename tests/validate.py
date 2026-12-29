@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1] / "packages"
+readme = (root.parent / "README.md").read_text()
 guids = {}
 assemblies = set()
 # Assembly names in Unity-Technologies/uGUI 6000.0, com.unity.ugui 2.0.0.
@@ -16,8 +17,14 @@ for package in sorted(root.iterdir()):
     assert manifest["name"] == "com.oz-coden." + package.name.replace("-", ""), package
     assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", manifest["version"]), package
     assert manifest["license"] == "MIT" and (package / "LICENSE.md").exists(), package
-    assert f"?path=/packages/{package.name}" in (package / "README.md").read_text(), package
-    assert "## " + manifest["version"] in (package / "CHANGELOG.md").read_text(), package
+    tag = f"{package.name}/v{manifest['version']}"
+    url = f"https://github.com/oz-coden/unity-packages.git?path=/packages/{package.name}#{tag}"
+    assert f"**{manifest['displayName']} {manifest['version']}**" in readme, ("Version heading", package)
+    for doc in (readme, (package / "README.md").read_text()):
+        assert url in doc.splitlines(), ("Install URL", url)
+        assert manifest["name"] in doc, ("Package ID", package)
+    headings = (package / "CHANGELOG.md").read_text().splitlines()
+    assert next(line for line in headings if line.startswith("## ")) == "## " + manifest["version"], package
     available = {json.loads(file.read_text(encoding="utf-8-sig"))["name"]
                  for file in package.rglob("*.asmdef")}
     for dependency in manifest.get("dependencies", {}):
@@ -40,4 +47,10 @@ for package in sorted(root.iterdir()):
             assert not missing, (path, missing)
             if "Editor" in path.relative_to(package).parts:
                 assert asm["includePlatforms"] == ["Editor"], path
-    print(f"{package.name}/v{manifest['version']}")
+    print(tag)
+
+generator = root / "safe-string-generator"
+runtime = generator / "Runtime/SafeStringGenerator.Runtime.asmdef.meta"
+layout = generator / "Editor/Generation/OutputLayout.cs"
+references = re.findall(r"GUID:([0-9a-f]{32})", layout.read_text())
+assert len(references) == 1 and guids.get(references[0]) == runtime, "Generated asmref must point to the runtime assembly"

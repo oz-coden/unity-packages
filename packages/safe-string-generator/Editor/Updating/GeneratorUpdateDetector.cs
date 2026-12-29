@@ -59,21 +59,22 @@ namespace SafeStringGenerator.Editor.Updating
 
         private static void RunScheduledGeneration()
         {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                EditorApplication.delayCall += RunScheduledGeneration;
+                return;
+            }
+
             _scheduled = false;
             bool force = _forceRequested;
             _forceRequested = false;
-
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
-            {
-                return;
-            }
 
             try
             {
                 GenerationState state = GeneratorCoordinator.CaptureState();
                 string directory = SafeStringGeneratorSettings.instance.GeneratedFilesPath;
                 string signature = state.CreateSignature(directory);
-                bool outputsExist = GeneratorCoordinator.AllOutputsExist(directory);
+                bool outputsExist = new OutputLayout(directory).AllExist(GeneratorCoordinator.ProjectRoot);
 
                 if (!GenerationDecision.ShouldGenerate(_lastSignature, signature, outputsExist, force))
                 {
@@ -100,10 +101,11 @@ namespace SafeStringGenerator.Editor.Updating
         {
             bool relevantSettingsChange = Contains(importedAssets, "ProjectSettings/TagManager.asset") ||
                                           Contains(importedAssets, "ProjectSettings/EditorBuildSettings.asset");
-            bool generatedOutputChanged = ContainsGeneratedPath(importedAssets) ||
-                                          ContainsGeneratedPath(deletedAssets) ||
-                                          ContainsGeneratedPath(movedAssets) ||
-                                          ContainsGeneratedPath(movedFromAssetPaths);
+            var layout = new OutputLayout(SafeStringGeneratorSettings.instance.GeneratedFilesPath);
+            bool generatedOutputChanged = ContainsGeneratedPath(layout, importedAssets) ||
+                                          ContainsGeneratedPath(layout, deletedAssets) ||
+                                          ContainsGeneratedPath(layout, movedAssets) ||
+                                          ContainsGeneratedPath(layout, movedFromAssetPaths);
 
             if (GeneratorCoordinator.IsGenerating)
             {
@@ -207,11 +209,11 @@ namespace SafeStringGenerator.Editor.Updating
             return false;
         }
 
-        private static bool ContainsGeneratedPath(string[] paths)
+        private static bool ContainsGeneratedPath(OutputLayout layout, string[] paths)
         {
             for (int i = 0; i < paths.Length; i++)
             {
-                if (GeneratorCoordinator.IsGeneratedAssetPath(paths[i]))
+                if (layout.Contains(paths[i]))
                 {
                     return true;
                 }

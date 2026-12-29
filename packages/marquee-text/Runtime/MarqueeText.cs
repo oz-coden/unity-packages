@@ -51,6 +51,8 @@ namespace MarqueeText
         private RectTransform _viewport;
         private MarqueeRenderer _renderer;
         private UnityAction _markDirtyAction;
+        private UnityAction _markAppearanceDirtyAction;
+        private bool _appearanceDirty;
         private bool _callbacksRegistered;
         private bool _isDirty = true;
         private bool _isPlaying = true;
@@ -90,8 +92,8 @@ namespace MarqueeText
         private void OnDisable()
         {
             UnregisterSourceCallbacks();
-            _isPreviewing = false;
-            _renderer?.Deactivate();
+            if (_isPreviewing) EndEditorPreview();
+            else _renderer?.Deactivate();
         }
 
         private void OnDestroy()
@@ -142,8 +144,14 @@ namespace MarqueeText
         /// <summary>Returns to the initial position, applies Start Delay, and plays.</summary>
         public void Restart()
         {
-            EnsureReferences();
             _isPlaying = true;
+            _engine.Restart();
+            if (!isActiveAndEnabled || (!Application.isPlaying && !_isPreviewing) ||
+                _sourceText == null || !_sourceText.isActiveAndEnabled)
+            {
+                _isDirty = true;
+                return;
+            }
 
             if (_isDirty)
             {
@@ -151,7 +159,6 @@ namespace MarqueeText
                 return;
             }
 
-            _engine.Restart();
             if (_engine.IsOverflowing)
             {
                 _renderer?.Apply(_engine, _direction);
@@ -160,9 +167,21 @@ namespace MarqueeText
 
         private void Tick(float deltaTime)
         {
+            if (_sourceText == null || !_sourceText.isActiveAndEnabled)
+            {
+                _renderer?.Deactivate();
+                _isDirty = true;
+                return;
+            }
+
             if (_isDirty)
             {
                 Refresh();
+            }
+            else if (_appearanceDirty)
+            {
+                _renderer?.RefreshAppearance();
+                _appearanceDirty = false;
             }
 
             if (!_isPlaying || !_engine.IsOverflowing)
@@ -179,7 +198,7 @@ namespace MarqueeText
         private void Refresh()
         {
             EnsureReferences();
-            ConfigureEngine();
+            if (_renderer == null || _sourceText == null) return;
             _renderer.Measure(out float viewportWidth, out float contentWidth);
             _engine.SetGeometry(viewportWidth, contentWidth);
             _engine.Restart();
@@ -190,6 +209,7 @@ namespace MarqueeText
                 _renderer.Apply(_engine, _direction);
             }
 
+            _appearanceDirty = false;
             _isDirty = false;
         }
 
@@ -213,6 +233,7 @@ namespace MarqueeText
             if (_markDirtyAction == null)
             {
                 _markDirtyAction = MarkDirty;
+                _markAppearanceDirtyAction = MarkAppearanceDirty;
             }
 
             if (_renderer == null && _sourceText != null && _viewport != null)
@@ -232,7 +253,8 @@ namespace MarqueeText
 
             // Text, font, size, wrapping, and most layout-affecting TMP changes invoke this.
             _sourceText.RegisterDirtyLayoutCallback(_markDirtyAction);
-            _sourceText.RegisterDirtyMaterialCallback(_markDirtyAction);
+            _sourceText.RegisterDirtyMaterialCallback(_markAppearanceDirtyAction);
+            _sourceText.RegisterDirtyVerticesCallback(_markAppearanceDirtyAction);
             _callbacksRegistered = true;
         }
 
@@ -244,7 +266,8 @@ namespace MarqueeText
             }
 
             _sourceText.UnregisterDirtyLayoutCallback(_markDirtyAction);
-            _sourceText.UnregisterDirtyMaterialCallback(_markDirtyAction);
+            _sourceText.UnregisterDirtyMaterialCallback(_markAppearanceDirtyAction);
+            _sourceText.UnregisterDirtyVerticesCallback(_markAppearanceDirtyAction);
             _callbacksRegistered = false;
         }
 
@@ -253,18 +276,21 @@ namespace MarqueeText
             _isDirty = true;
         }
 
+        private void MarkAppearanceDirty()
+        {
+            _appearanceDirty = true;
+        }
+
         internal bool IsEditorPreviewing => _isPreviewing;
         internal float OffsetForTests => _engine.Offset;
         internal RectTransform PrimaryRectForTests => _renderer?.PrimaryRect;
 
         internal void BeginEditorPreview()
         {
-            if (Application.isPlaying)
-            {
-                return;
-            }
+            if (Application.isPlaying || !isActiveAndEnabled) return;
 
             EnsureReferences();
+            if (_sourceText == null || !_sourceText.isActiveAndEnabled) return;
             RegisterSourceCallbacks();
             _isPreviewing = true;
             _isPlaying = true;
@@ -282,16 +308,9 @@ namespace MarqueeText
 
         internal void EndEditorPreview()
         {
-            if (Application.isPlaying)
-            {
-                return;
-            }
+            if (!_isPreviewing) return;
 
-            if (!_isPreviewing && _renderer == null)
-            {
-                return;
-            }
-
+            UnregisterSourceCallbacks();
             _isPreviewing = false;
             _renderer?.Dispose();
             _renderer = null;

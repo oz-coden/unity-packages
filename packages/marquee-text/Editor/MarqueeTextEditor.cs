@@ -105,7 +105,7 @@ namespace MarqueeText.Editor
                 else StartPreview(marquee);
             }
 
-            if (previewing && GUILayout.Button("Restart Preview"))
+            if (marquee.IsEditorPreviewing && GUILayout.Button("Restart Preview"))
             {
                 marquee.Restart();
             }
@@ -114,6 +114,7 @@ namespace MarqueeText.Editor
         private void StartPreview(MarqueeComponent marquee)
         {
             marquee.BeginEditorPreview();
+            if (!marquee.IsEditorPreviewing) return;
             _lastPreviewTime = EditorApplication.timeSinceStartup;
             RegisterPreviewUpdate();
             RepaintPreviewViews();
@@ -123,7 +124,8 @@ namespace MarqueeText.Editor
         {
             UnregisterPreviewUpdate();
 
-            if (!Application.isPlaying && target is MarqueeComponent marquee)
+            var marquee = target as MarqueeComponent;
+            if (marquee != null && marquee.IsEditorPreviewing)
             {
                 marquee.EndEditorPreview();
                 RepaintPreviewViews();
@@ -138,6 +140,7 @@ namespace MarqueeText.Editor
             }
 
             EditorApplication.update += OnPreviewUpdate;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             _previewUpdateRegistered = true;
         }
 
@@ -149,12 +152,19 @@ namespace MarqueeText.Editor
             }
 
             EditorApplication.update -= OnPreviewUpdate;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             _previewUpdateRegistered = false;
+        }
+
+        private void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            if (change == PlayModeStateChange.ExitingEditMode) StopPreview();
         }
 
         private void OnPreviewUpdate()
         {
-            if (Application.isPlaying || target is not MarqueeComponent marquee || !marquee.IsEditorPreviewing)
+            var marquee = target as MarqueeComponent;
+            if (Application.isPlaying || marquee == null || !marquee.IsEditorPreviewing)
             {
                 StopPreview();
                 return;

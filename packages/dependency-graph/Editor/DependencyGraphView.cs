@@ -21,25 +21,23 @@ namespace OzCoden.DependencyGraph
 
         internal void Fit() { FrameAll(); }
 
-        internal int Populate(ScriptEntry[] scripts, DependencyModel model, int[] visible,
-            GraphLayout layout, bool reverse)
+        internal void Populate(GraphSelection selection)
         {
+            var scripts = selection.Index.Scripts;
+            var model = selection.Index.Model;
+            var layout = selection.Layout;
             var inputs = new Dictionary<int, Port>();
             var outputs = new Dictionary<int, Port>();
-            var labels = new Dictionary<int, Label>();
-            var names = new HashSet<string>(visible.GroupBy(i => scripts[i].Type.Name)
-                .Where(group => group.Count() > 1).Select(group => group.Key));
 
-            foreach (int i in visible)
+            foreach (int i in selection.Visible)
             {
                 var script = scripts[i];
-                string title = names.Contains(script.Type.Name) ? script.Name : script.Type.Name;
-                var node = new Node { title = title, tooltip = script.SearchText };
+                var node = new Node { title = script.Title, tooltip = script.SearchText };
                 node.capabilities &= ~(Capabilities.Deletable | Capabilities.Copiable);
                 if (layout.Cyclic[i])
                 {
                     node.titleContainer.style.backgroundColor = new Color(0.53f, 0.23f, 0.08f);
-                    node.title = $"↻ {layout.Component[i] + 1}  {title}";
+                    node.title = $"↻ {layout.Component[i] + 1}  {script.Title}";
                 }
                 var input = node.InstantiatePort(Orientation.Horizontal, Direction.Input, Port.Capacity.Multi, typeof(Type));
                 var output = node.InstantiatePort(Orientation.Horizontal, Direction.Output, Port.Capacity.Multi, typeof(Type));
@@ -51,10 +49,11 @@ namespace OzCoden.DependencyGraph
                 node.outputContainer.Add(output);
                 inputs.Add(i, input);
                 outputs.Add(i, output);
-                var details = new Label("Fields") { tooltip = string.Join("\n",
-                    model.Links[i].OrderBy(pair => pair.Key).Select(pair =>
-                        string.Join(", ", pair.Value) + " → " + scripts[pair.Key].Name)) };
-                labels.Add(i, details);
+                var details = new Label($"Uses {model.Links[i].Count}   •   Used by {model.Incoming[i].Count}")
+                {
+                    tooltip = string.Join("\n", model.Links[i].OrderBy(pair => pair.Key).Select(pair =>
+                        string.Join(", ", pair.Value) + " → " + scripts[pair.Key].Name))
+                };
                 node.extensionContainer.Add(details);
                 node.extensionContainer.Add(new Button(() =>
                 {
@@ -69,17 +68,14 @@ namespace OzCoden.DependencyGraph
                 node.style.width = 260;
                 node.SetPosition(new Rect(column * 360, row * 170, 260, 140));
             }
-            int count = 0;
-            foreach (int source in visible)
+            foreach (int source in selection.Visible)
             {
-                labels[source].text = $"Uses {model.Links[source].Count}   •   Used by {model.Incoming[source].Count}";
                 foreach (var pair in model.Links[source])
                 {
                     int target = pair.Key;
                     if (!inputs.ContainsKey(target)) continue;
-                    count++;
                     if (source == target) continue; // Marked in the header and field details.
-                    var edge = reverse ? outputs[target].ConnectTo(inputs[source])
+                    var edge = selection.Reverse ? outputs[target].ConnectTo(inputs[source])
                         : outputs[source].ConnectTo(inputs[target]);
                     edge.tooltip = scripts[source].Name + " → " + scripts[target].Name +
                         "\n" + string.Join(", ", pair.Value);
@@ -88,7 +84,6 @@ namespace OzCoden.DependencyGraph
                 }
             }
             schedule.Execute(Fit);
-            return count;
         }
     }
 }

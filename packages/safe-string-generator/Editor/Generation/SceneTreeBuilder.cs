@@ -108,6 +108,10 @@ namespace SafeStringGenerator.Editor.Generation
                 {
                     current.SceneLoadPath = loadPath;
                 }
+                else if (!string.Equals(current.SceneLoadPath, loadPath, StringComparison.Ordinal))
+                {
+                    warnings.Add("Scene name conflict with " + current.SceneLoadPath + ". Skipped: " + scene.AssetPath);
+                }
             }
 
             return new SceneTreeBuildResult(root, warnings);

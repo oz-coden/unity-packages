@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1
+
+- Use the same output layout for generation, change detection and moves. Preserve scheduled updates while Unity is busy.
+- Require the complete generation header, handle CRLF and BOM differences, and validate destination folders before introducing an assembly reference.
+- Restore original bytes on write failure, reject linked output paths and preserve existing metadata.
+- Handle additional reserved identifiers and document scene name collisions with a compiled example.
+
 ## 2.0.0
 
 - UPM distribution in unity-packages uses `com.oz-coden.safestringgenerator`. Script GUIDs and assembly names are unchanged.

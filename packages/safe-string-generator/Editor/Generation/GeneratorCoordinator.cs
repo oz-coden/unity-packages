@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using SafeStringGenerator.Editor.Settings;
-using SafeStringGenerator.Editor.Updating;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
@@ -11,12 +10,8 @@ namespace SafeStringGenerator.Editor.Generation
 {
     internal static class GeneratorCoordinator
     {
-        internal const string TagsFileName = "Tags.g.cs";
-        internal const string LayersFileName = "Layers.g.cs";
-        internal const string SortingLayersFileName = "SortingLayers.g.cs";
-        internal const string ScenesFileName = "Scenes.g.cs";
-        internal const string AssemblyReferenceFileName = "SafeStringGenerator.Generated.asmref";
-        internal const string AssemblyReferenceContent = "{\n    \"reference\": \"GUID:9506df4bc967a9d41999a4af89f51b8b\"\n}\n";
+        internal static string ProjectRoot => Directory.GetParent(Application.dataPath)?.FullName
+            ?? throw new IOException("Unable to determine the Unity project root.");
 
         private static bool _isGenerating;
 
@@ -30,13 +25,6 @@ namespace SafeStringGenerator.Editor.Generation
 
         internal static GenerationState CaptureState()
         {
-            string[] sourceTags = InternalEditorUtility.tags;
-            List<string> tags = new List<string>(sourceTags.Length);
-            for (int i = 0; i < sourceTags.Length; i++)
-            {
-                tags.Add(sourceTags[i]);
-            }
-
             string[] sourceLayers = InternalEditorUtility.layers;
             List<LayerDefinition> layers = new List<LayerDefinition>(sourceLayers.Length);
             for (int i = 0; i < sourceLayers.Length; i++)
@@ -61,7 +49,7 @@ namespace SafeStringGenerator.Editor.Generation
                 scenes.Add(new SceneDefinition(path, sourceScenes[i].enabled, exists));
             }
 
-            return new GenerationState(tags, layers, sortingLayers, scenes);
+            return new GenerationState(InternalEditorUtility.tags, layers, sortingLayers, scenes);
         }
 
         internal static bool GenerateAll(bool logResult)
@@ -79,33 +67,20 @@ namespace SafeStringGenerator.Editor.Generation
             _isGenerating = true;
             try
             {
-                IReadOnlyList<GeneratedFile> files = CreateGeneratedFiles(state, generatedDirectory, out IReadOnlyList<string> warnings);
-                string projectRoot = Directory.GetParent(Application.dataPath)?.FullName;
-                if (projectRoot == null)
-                {
-                    Debug.LogError("SafeStringGenerator could not determine the Unity project root.");
-                    return false;
-                }
-
-                GeneratedFileWriter writer = new GeneratedFileWriter(projectRoot);
-                GeneratedFileWriteResult writeResult = writer.WriteAll(files);
-                if (!writeResult.Succeeded)
-                {
-                    Debug.LogError("SafeStringGenerator: " + writeResult.Error);
-                    return false;
-                }
-
+                var layout = new OutputLayout(generatedDirectory);
+                var writer = new GeneratedFileWriter(ProjectRoot);
+                var changed = writer.WriteAll(layout, state, out var warnings);
                 for (int i = 0; i < warnings.Count; i++)
                 {
                     Debug.LogWarning("SafeStringGenerator: " + warnings[i]);
                 }
 
-                if (writeResult.ChangedAssetPaths.Count > 0)
+                if (changed.Count > 0)
                 {
-                    ImportChangedAssets(writeResult.ChangedAssetPaths);
+                    ImportChangedAssets(changed);
                     if (logResult)
                     {
-                        Debug.Log("SafeStringGenerator generated " + writeResult.ChangedAssetPaths.Count + " changed file(s).");
+                        Debug.Log("SafeStringGenerator generated " + changed.Count + " changed file(s).");
                     }
                 }
                 else if (logResult)
@@ -126,162 +101,56 @@ namespace SafeStringGenerator.Editor.Generation
             }
         }
 
-        internal static IReadOnlyList<GeneratedFile> CreateGeneratedFiles(
-            GenerationState state,
-            string generatedDirectory,
-            out IReadOnlyList<string> warnings)
-        {
-            if (!GeneratedPathUtility.TryNormalizeDirectory(generatedDirectory, out string normalizedDirectory, out string pathError))
-            {
-                throw new ArgumentException(pathError, nameof(generatedDirectory));
-            }
-
-            string sceneSource = SceneGenerator.Generate(state.Scenes, out warnings);
-            return new[]
-            {
-                new GeneratedFile(
-                    GeneratedPathUtility.Combine(normalizedDirectory, AssemblyReferenceFileName),
-                    AssemblyReferenceContent,
-                    false),
-                new GeneratedFile(
-                    GeneratedPathUtility.Combine(normalizedDirectory, TagsFileName),
-                    TagGenerator.Generate(state.Tags),
-                    true),
-                new GeneratedFile(
-                    GeneratedPathUtility.Combine(normalizedDirectory, LayersFileName),
-                    LayerGenerator.Generate(state.Layers),
-                    true),
-                new GeneratedFile(
-                    GeneratedPathUtility.Combine(normalizedDirectory, SortingLayersFileName),
-                    SortingLayerGenerator.Generate(state.SortingLayers),
-                    true),
-                new GeneratedFile(
-                    GeneratedPathUtility.Combine(normalizedDirectory, ScenesFileName),
-                    sceneSource,
-                    true)
-            };
-        }
-
-        internal static bool AllOutputsExist(string generatedDirectory)
-        {
-            if (!GeneratedPathUtility.TryNormalizeDirectory(generatedDirectory, out string normalizedDirectory, out _))
-            {
-                return false;
-            }
-
-            string projectRoot = Directory.GetParent(Application.dataPath)?.FullName;
-            if (projectRoot == null)
-            {
-                return false;
-            }
-
-            string[] fileNames =
-            {
-                AssemblyReferenceFileName,
-                TagsFileName,
-                LayersFileName,
-                SortingLayersFileName,
-                ScenesFileName
-            };
-
-            for (int i = 0; i < fileNames.Length; i++)
-            {
-                string assetPath = GeneratedPathUtility.Combine(normalizedDirectory, fileNames[i]);
-                string fullPath = Path.Combine(projectRoot, assetPath.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(fullPath))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        internal static bool IsGeneratedAssetPath(string assetPath)
-        {
-            string directory = SafeStringGeneratorSettings.instance.GeneratedFilesPath.TrimEnd('/') + "/";
-            return !string.IsNullOrEmpty(assetPath) && assetPath.StartsWith(directory, StringComparison.Ordinal);
-        }
-
         internal static bool TryMoveOwnedOutputs(string oldDirectory, string newDirectory, out string error)
         {
             error = null;
-            if (!GeneratedPathUtility.TryNormalizeDirectory(oldDirectory, out string normalizedOld, out error) ||
-                !GeneratedPathUtility.TryNormalizeDirectory(newDirectory, out string normalizedNew, out error))
+            var moved = new Stack<int>();
+            OutputLayout source = null;
+            OutputLayout destination = null;
+            try
             {
-                return false;
-            }
+                source = new OutputLayout(oldDirectory);
+                destination = new OutputLayout(newDirectory);
+                if (source.Folder == destination.Folder) return true;
 
-            if (string.Equals(normalizedOld, normalizedNew, StringComparison.Ordinal))
-            {
+                string root = ProjectRoot;
+                new GeneratedFileWriter(root).ValidateMove(source, destination);
+                var existing = new List<int>();
+                for (int i = 0; i < source.Paths.Count; i++)
+                {
+                    string path = source.Paths[i];
+                    if (AssetDatabase.LoadMainAssetAtPath(destination.Paths[i]) != null)
+                        throw new IOException("Destination already registered: " + destination.Paths[i]);
+                    if (!File.Exists(Path.Combine(root, path))) continue;
+                    if (AssetDatabase.LoadMainAssetAtPath(path) == null)
+                        throw new IOException("The generated file is not registered in the AssetDatabase: " + path);
+                    existing.Add(i);
+                }
+
+                if (!EnsureAssetFolder(destination.Folder, out error)) return false;
+                foreach (int i in existing)
+                {
+                    MoveAsset(source.Paths[i], destination.Paths[i]);
+                    moved.Push(i);
+                }
                 return true;
             }
-
-            GenerationState state = CaptureState();
-            IReadOnlyList<GeneratedFile> oldFiles = CreateGeneratedFiles(state, normalizedOld, out _);
-            IReadOnlyList<GeneratedFile> newFiles = CreateGeneratedFiles(state, normalizedNew, out _);
-            string projectRoot = Directory.GetParent(Application.dataPath)?.FullName;
-            if (projectRoot == null)
+            catch (Exception failure)
             {
-                error = "Unable to determine the Unity project root.";
+                error = "Failed to move generated files: " + failure.Message;
+                foreach (int i in moved)
+                {
+                    try { MoveAsset(destination.Paths[i], source.Paths[i]); }
+                    catch (Exception rollback) { error += " Rollback failed: " + rollback.Message; }
+                }
                 return false;
             }
+        }
 
-            GeneratedFileWriter writer = new GeneratedFileWriter(projectRoot);
-            for (int i = 0; i < oldFiles.Count; i++)
-            {
-                if (!writer.IsOwned(oldFiles[i], out error))
-                {
-                    return false;
-                }
-
-                string oldFullPath = Path.Combine(
-                    projectRoot,
-                    oldFiles[i].AssetPath.Replace('/', Path.DirectorySeparatorChar));
-                if (File.Exists(oldFullPath) && AssetDatabase.LoadMainAssetAtPath(oldFiles[i].AssetPath) == null)
-                {
-                    error = "The existing generated file is not registered in the AssetDatabase: " + oldFiles[i].AssetPath;
-                    return false;
-                }
-
-                if (AssetDatabase.LoadMainAssetAtPath(newFiles[i].AssetPath) != null ||
-                    File.Exists(Path.Combine(projectRoot, newFiles[i].AssetPath.Replace('/', Path.DirectorySeparatorChar))))
-                {
-                    error = "The new generated files folder already contains: " + newFiles[i].AssetPath;
-                    return false;
-                }
-            }
-
-            if (!EnsureAssetFolder(normalizedNew, out error))
-            {
-                return false;
-            }
-
-            List<int> movedIndices = new List<int>();
-            for (int i = 0; i < oldFiles.Count; i++)
-            {
-                if (AssetDatabase.LoadMainAssetAtPath(oldFiles[i].AssetPath) == null)
-                {
-                    continue;
-                }
-
-                string moveError = AssetDatabase.MoveAsset(oldFiles[i].AssetPath, newFiles[i].AssetPath);
-                if (!string.IsNullOrEmpty(moveError))
-                {
-                    for (int rollback = movedIndices.Count - 1; rollback >= 0; rollback--)
-                    {
-                        int movedIndex = movedIndices[rollback];
-                        AssetDatabase.MoveAsset(newFiles[movedIndex].AssetPath, oldFiles[movedIndex].AssetPath);
-                    }
-
-                    error = "Failed to move generated files: " + moveError;
-                    return false;
-                }
-
-                movedIndices.Add(i);
-            }
-
-            return true;
+        private static void MoveAsset(string from, string to)
+        {
+            string error = AssetDatabase.MoveAsset(from, to);
+            if (!string.IsNullOrEmpty(error)) throw new IOException(from + ": " + error);
         }
 
         private static bool EnsureAssetFolder(string assetFolder, out string error)
