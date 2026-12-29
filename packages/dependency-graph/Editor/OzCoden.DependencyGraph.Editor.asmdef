@@ -1,0 +1,5 @@
+{
+  "name": "OzCoden.DependencyGraph.Editor",
+  "rootNamespace": "OzCoden.DependencyGraph",
+  "includePlatforms": ["Editor"]
+}

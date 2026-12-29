@@ -1,0 +1,19 @@
+{
+  "name": "com.oz-coden.safestringgenerator",
+  "version": "2.0.0",
+  "displayName": "Safe String Generator",
+  "description": "Generates deterministic constants for Unity Tags, Layers, Sorting Layers, and enabled Scenes, with safe Inspector selectors.",
+  "unity": "2021.3",
+  "keywords": [
+    "tag",
+    "layer",
+    "scene",
+    "code-generation",
+    "editor"
+  ],
+  "author": {
+    "name": "oz-coden",
+    "url": "https://github.com/oz-coden"
+  },
+  "license": "MIT"
+}

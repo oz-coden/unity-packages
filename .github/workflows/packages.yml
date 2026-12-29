@@ -1,0 +1,46 @@
+name: Unity packages
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tests/validate.py
+      - name: Install Mono if needed
+        run: |
+          if ! command -v mcs || ! command -v mono; then
+            sudo apt-get update
+            sudo apt-get install -y mono-mcs mono-runtime
+          fi
+      - run: sh tests/run.sh
+
+  tags:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[tag packages]')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag untagged package versions without moving existing tags
+        run: |
+          python3 tests/validate.py > "$RUNNER_TEMP/versions.txt"
+          while read -r tag; do
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
+              continue
+            fi
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          done < "$RUNNER_TEMP/versions.txt"

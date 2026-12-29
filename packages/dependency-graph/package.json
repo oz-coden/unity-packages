@@ -1,0 +1,12 @@
+{
+  "name": "com.oz-coden.dependencygraph",
+  "version": "0.1.0",
+  "displayName": "Dependency Graph",
+  "description": "Explore field references between C# scripts in the Unity Editor.",
+  "unity": "2021.3",
+  "author": {
+    "name": "oz-coden",
+    "url": "https://github.com/oz-coden"
+  },
+  "license": "MIT"
+}

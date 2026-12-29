@@ -1,0 +1,21 @@
+{
+    "name": "OzCoden.MarqueeText.Editor",
+    "rootNamespace": "MarqueeText.Editor",
+    "references": [
+        "OzCoden.MarqueeText.Runtime",
+        "Unity.TextMeshPro",
+        "Unity.UGUI",
+        "Unity.TextMeshPro.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
