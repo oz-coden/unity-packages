@@ -45,9 +45,30 @@ To update one package, replace its Git URL in `Packages/manifest.json` with the 
 - `com.github.oz-coden.marqueetext` → `com.oz-coden.marqueetext`
 - `com.github.oz-coden.safestringgenerator` → `com.oz-coden.safestringgenerator`
 
-Assets 以下に手動で導入した場合は、旧版の配布ファイルだけを取り除いてください。生成したコードや利用側のスクリプトは削除しません。再起動後はコンパイル結果と既存シーンの参照を確認してください。
+Assets 以下に手動で導入した場合は、旧版の配布ファイルだけを取り除いてください。生成したコードや利用側のスクリプトは削除しません。再起動後はコンパイル結果と既存シーンの参照を確認してください。Marquee Text 1.0.0 と Safe String Generator 2.0.0 からは、ランタイムの公開 API と既存スクリプトの GUID を引き継いでいます。
 
-Back up the project first. For an existing Git dependency, close Unity and replace both the old ID and URL in the project's `Packages/manifest.json`. For a manual install, remove only the old package files before adding the Git dependency. Keep generated code and project scripts. Check compilation and scene references after reopening. Marquee Text and Safe String Generator retain the original script GUIDs and assembly names.
+Back up the project first. For an existing Git dependency, close Unity and replace both the old ID and URL in the project's `Packages/manifest.json`. For a manual install, remove only the old package files before adding the Git dependency. Keep generated code and project scripts. Check compilation and scene references after reopening. The runtime API and existing script GUIDs are preserved from Marquee Text 1.0.0 and Safe String Generator 2.0.0.
+
+#### Dependency Graph
+
+メニューは **Tools → Dependency Graph** のままです。独自の Editor スクリプトから開く場合は `DependencyGraph.DependencyGraphWindow.OpenWindow()` を `OzCoden.DependencyGraph.DependencyGraphWindow.OpenWindow()` に変更してください。旧 `DependencyGraphView` の直接操作はサポートされません。
+
+The menu path is unchanged. Custom Editor scripts can call `OzCoden.DependencyGraph.DependencyGraphWindow.OpenWindow()`. The graph view is internal.
+
+#### Safe String Generator 1.x
+
+1.x から更新する場合、パッケージの切り替えに加えて利用側の修正が必要です。属性を使うファイルに `using SafeStringGenerator;` を追加し、旧定数の参照を残した状態で一度コンパイルします。その後 **Tools → Safe String Generator → Generate All** を実行し、`using SafeStringGenerator.Generated;` を追加して新しい定数に移行してください。
+
+| 旧定数の例 / 1.x | 新定数の例 / 2.x |
+| --- | --- |
+| `TagName.Player` | `Tags.Player` |
+| `LayerName.Default` | `Layers.Default` |
+| `SortingLayerName.Default` | `SortingLayers.Names.Default` |
+| `SortingLayerName.Default_ID` | `SortingLayers.Ids.Default` |
+
+シーンは [Scenes の例](packages/safe-string-generator/) のように末尾の `.Path` を参照します。2.x ではパスに `.unity` が含まれません。1.x の `[SceneSelector]` で保存した値に拡張子が残っている場合は Inspector で選び直してください。移行後に参照が残っていないことを確認してから、不要な旧生成ファイルだけを削除します。
+
+For 1.x, import `SafeStringGenerator` for attributes and keep the old constants for the first compilation. Run **Generate All**, then switch to the new names under `SafeStringGenerator.Generated`. Scene constants use `.Path` and omit the `.unity` extension. Reselect old scene fields that still include the extension. Remove obsolete generated files only after all references have been migrated.
 
 ## 開発と検証 / Development
 
